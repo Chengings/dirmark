@@ -1,0 +1,209 @@
+use std::env;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use crate::types::{Bookmark, Config};
+
+/// Resolve the config file path.
+///
+/// Priority (highest to lowest):
+/// 1. `DIRMARK_FILE` env var (explicit override)
+/// 2. `~/dirmark.toml` (convenience shortcut, if it exists)
+/// 3. `~/.config/dirmark/bookmarks.toml` (XDG standard, default for new installs)
+pub fn config_path() -> Result<PathBuf, String> {
+    // 1. Explicit env var override — always wins
+    if let Ok(val) = env::var("DIRMARK_FILE") {
+        if !val.is_empty() {
+            return Ok(PathBuf::from(val));
+        }
+    }
+
+    let home = dirs::home_dir().ok_or("Could not determine home directory")?;
+
+    // 2. Legacy home-dir shortcut — use if it exists
+    let home_config = home.join("dirmark.toml");
+    if home_config.exists() {
+        return Ok(home_config);
+    }
+
+    // 3. XDG standard (default for new installs)
+    Ok(home.join(".config/dirmark/bookmarks.toml"))
+}
+
+pub fn expand_tilde(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix('~') {
+        if let Some(home) = dirs::home_dir() {
+            return format!("{}{rest}", home.display());
+        }
+    }
+    path.to_string()
+}
+
+pub fn generate_default_config(path: &Path) -> Result<Config, String> {
+    let tmp_path = env::var("TMPDIR")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "/tmp".to_string());
+
+    let config = Config {
+        bookmarks: vec![
+            Bookmark {
+                name: "Downloads".to_string(),
+                path: "~/Downloads".to_string(),
+            },
+            Bookmark {
+                name: "Temp".to_string(),
+                path: tmp_path,
+            },
+        ],
+    };
+
+    let header = "# dirmark bookmarks\n\
+                  # Edit this file to add, remove, or reorder your bookmarks.\n\
+                  # Order in this file = display order = number shortcut.\n\n";
+
+    let toml_body =
+        toml::to_string(&config).map_err(|e| format!("Failed to serialise config: {e}"))?;
+    let content = format!("{header}{toml_body}");
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
+    }
+
+    let mut file =
+        fs::File::create(path).map_err(|e| format!("Failed to create config file: {e}"))?;
+    file.write_all(content.as_bytes())
+        .map_err(|e| format!("Failed to write config file: {e}"))?;
+
+    eprintln!("Created default config at {}", path.display());
+
+    Ok(config)
+}
+
+pub fn load_config_from(path: &Path) -> Result<Config, String> {
+    if !path.exists() {
+        return generate_default_config(path);
+    }
+
+    let content =
+        fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+
+    toml::from_str(&content).map_err(|e| format!("Failed to parse {}: {e}", path.display()))
+}
+
+pub fn load_config() -> Result<Config, String> {
+    let path = config_path()?;
+    load_config_from(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn expand_tilde_with_home() {
+        let result = expand_tilde("~/foo");
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(result, format!("{}/foo", home.display()));
+    }
+
+    #[test]
+    fn expand_tilde_absolute_path() {
+        assert_eq!(expand_tilde("/usr/local/bin"), "/usr/local/bin");
+    }
+
+    #[test]
+    fn expand_tilde_relative_path() {
+        assert_eq!(expand_tilde("some/relative/path"), "some/relative/path");
+    }
+
+    #[test]
+    fn config_path_resolution() {
+        // Test env var override (highest priority)
+        env::set_var("DIRMARK_FILE", "/tmp/custom-dirmark.toml");
+        let path = config_path().unwrap();
+        assert_eq!(path, PathBuf::from("/tmp/custom-dirmark.toml"));
+
+        // Test fallback when env var is unset
+        env::remove_var("DIRMARK_FILE");
+        let path = config_path().unwrap();
+        let home = dirs::home_dir().unwrap();
+        // Returns ~/dirmark.toml if it exists, otherwise XDG path
+        assert!(
+            path == home.join("dirmark.toml")
+                || path == home.join(".config/dirmark/bookmarks.toml"),
+            "Unexpected path: {path:?}"
+        );
+    }
+
+    #[test]
+    fn generate_default_config_creates_valid_file() {
+        let dir = std::env::temp_dir().join("dirmark-test-generate");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("dirmark.toml");
+
+        let config = generate_default_config(&path).unwrap();
+        assert_eq!(config.bookmarks.len(), 2);
+        assert_eq!(config.bookmarks[0].name, "Downloads");
+        assert_eq!(config.bookmarks[0].path, "~/Downloads");
+        assert_eq!(config.bookmarks[1].name, "Temp");
+
+        // Verify file was written and is parseable
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(content.starts_with("# dirmark bookmarks"));
+        let parsed: Config = toml::from_str(
+            content
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .as_str(),
+        )
+        .unwrap();
+        assert_eq!(parsed.bookmarks.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_config_malformed_toml() {
+        let dir = std::env::temp_dir().join("dirmark-test-malformed");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("dirmark.toml");
+
+        fs::write(&path, "this is not valid [[[ toml").unwrap();
+
+        let result = load_config_from(&path);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.contains("Failed to parse"), "Error was: {err}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_config_valid_file() {
+        let dir = std::env::temp_dir().join("dirmark-test-valid");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("dirmark.toml");
+
+        let content = r#"
+[[bookmarks]]
+name = "projects"
+path = "~/Projects"
+"#;
+        fs::write(&path, content).unwrap();
+
+        let config = load_config_from(&path).unwrap();
+        assert_eq!(config.bookmarks.len(), 1);
+        assert_eq!(config.bookmarks[0].name, "projects");
+        assert_eq!(config.bookmarks[0].path, "~/Projects");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

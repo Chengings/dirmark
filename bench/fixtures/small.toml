@@ -1,0 +1,72 @@
+# Benchmark fixture: 15 entries shaped like a real bookmark file
+# (spaces, '&', mixed case, '~' paths). Paths need not exist.
+# `description` is present from the start: binaries that predate the
+# field ignore unknown keys, so this fixture is valid for every version.
+
+[[bookmarks]]
+name = "Notes vault"
+path = "~/notes/main"
+description = "Primary notes vault"
+
+[[bookmarks]]
+name = "Shortcuts"
+path = "~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents"
+description = "Shortcuts app iCloud folder"
+
+[[bookmarks]]
+name = "LaunchAgents"
+path = "~/Library/LaunchAgents"
+description = "Per-user launchd jobs"
+
+[[bookmarks]]
+name = "Temp"
+path = "/tmp"
+
+[[bookmarks]]
+name = "iCloud Downloads"
+path = "~/Library/Mobile Documents/com~apple~CloudDocs/Downloads"
+
+[[bookmarks]]
+name = "Docs & Manuals"
+path = "~/Documents/manuals"
+description = "Product manuals and reference PDFs"
+
+[[bookmarks]]
+name = "File Browser"
+path = "~/Library/Containers/file-browser/Data"
+
+[[bookmarks]]
+name = "Tool Refs"
+path = "~/Projects/refs/tools"
+description = "CLI reference notes"
+
+[[bookmarks]]
+name = "Tabs"
+path = "~/Documents/tabs"
+description = "Saved browser tab sessions"
+
+[[bookmarks]]
+name = "Comics"
+path = "/Volumes/External/comics"
+
+[[bookmarks]]
+name = "Chat logs"
+path = "~/Documents/chat-logs"
+
+[[bookmarks]]
+name = "Editor config"
+path = "~/.config/editor"
+
+[[bookmarks]]
+name = "Projects"
+path = "~/Projects"
+description = "All code repositories"
+
+[[bookmarks]]
+name = "Downloads"
+path = "~/Downloads"
+
+[[bookmarks]]
+name = "iCloud Drive Root"
+path = "~/Library/Mobile Documents/com~apple~CloudDocs"
+description = "Top of iCloud Drive"

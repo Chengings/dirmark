@@ -42,6 +42,11 @@ test:
 test-verbose:
     cargo test -- --nocapture
 
+# Benchmark start-up paths (e.g. `just bench --label phase13 --compare bench/results/<baseline>.json`)
+[positional-arguments]
+bench *ARGS:
+    bench/bench.sh "$@"
+
 # Fast check (no binary produced)
 check:
     cargo check

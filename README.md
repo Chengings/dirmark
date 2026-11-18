@@ -24,7 +24,7 @@ Add to your `.bashrc` or `.zshrc`:
 ```bash
 dm() {
   case "$1" in
-    edit|list) dirmark "$@"; return ;;
+    edit|list|help|-h|--help|-V|--version) dirmark "$@"; return ;;
   esac
   local dir
   dir="$(dirmark "$@")" || return
@@ -36,6 +36,9 @@ dm() {
 }
 
 dmf() {
+  case "$1" in
+    edit|list|help|-h|--help|-V|--version) dirmark "$@"; return ;;
+  esac
   local dir
   dir="$(dirmark "$@")" || return
   if [ ! -d "$dir" ]; then
@@ -60,8 +63,41 @@ This copies `shell/dm.fish` and `shell/dmf.fish` to `~/.config/fish/functions/`
 where fish autoloads them on first use.
 
 - `dm` — select a bookmark and `cd` into it (zoxide-aware)
-- `dm edit` / `dm list` — passed through directly to `dirmark`
-- `dmf` — select a bookmark and open it in Finder
+- `dm <name>` — `cd` straight to a bookmark by name
+- `dm edit` / `dm list` / `dm --help` — passed through directly to `dirmark`
+  (`dmf` passes the same through)
+- `dmf` / `dmf <name>` — open a bookmark in Finder
+
+### Shell Completion
+
+Tab completes bookmark names for `dirmark`, `dm` and `dmf`, with each
+bookmark's `description` (or its path, if it has none) shown alongside.
+`dirmark` and `dm` also complete the `edit` and `list` subcommands. Only the
+first argument is completed, and names are read from the config file on
+every Tab, so edits show up straight away.
+
+**Fish** — `just install-fish` installs the completions along with the
+functions, into `~/.config/fish/completions/`.
+
+**Zsh** — install `shell/_dirmark` into a directory on your `$fpath`:
+
+```bash
+just install-zsh                  # ~/.local/share/zsh/site-functions
+just install-zsh ~/.zfunc         # or a directory of your choice
+```
+
+The directory must be on `$fpath` before `compinit` runs in your `.zshrc`:
+
+```zsh
+fpath=(~/.local/share/zsh/site-functions $fpath)
+autoload -Uz compinit && compinit
+```
+
+Restart zsh afterwards. If completion still doesn't appear, delete
+`~/.zcompdump` (zsh's completion cache) and restart again. Bookmark names
+match case-insensitively (`dm obs<Tab>` finds "Obsidian main vault") in both
+shells; in zsh this covers ASCII letters only, so `dm äb<Tab>` won't find
+"ÄBC" (`dirmark äbc` still resolves it).
 
 ## Config File
 
@@ -90,18 +126,20 @@ path = "~/dotfiles"
 [[bookmarks]]
 name = "work api"
 path = "~/dev/work/api"
+description = "Work API service repository"
 
 [[bookmarks]]
 name = "pi homelab"
 path = "/opt/homelab"
 ```
 
-Each bookmark has two fields:
+Each bookmark has these fields:
 
-| Field  | Type   | Description                                       |
-|--------|--------|----------------------------------------------------|
-| `name` | String | Human-readable label shown in the TUI             |
-| `path` | String | Directory path (`~` is expanded at runtime)       |
+| Field         | Type   | Required | Description                                  |
+|---------------|--------|----------|----------------------------------------------|
+| `name`        | String | Yes      | Human-readable label shown in the TUI        |
+| `path`        | String | Yes      | Directory path (`~` is expanded at runtime)  |
+| `description` | String | No       | What the directory is for. Shown next to the name in shell completion; useful for AI agents that read this file |
 
 Display order and number shortcuts are determined by position in the file.
 
@@ -114,6 +152,26 @@ dm
 ```
 
 Launches a TUI. Select a bookmark to `cd` into that directory.
+
+### Jump by name
+
+```bash
+dm Temp
+dm "Obsidian main vault"
+dmf Projects          # open in Finder
+dirmark Temp          # print the path only
+```
+
+Skips the TUI. The name must match exactly, or match ignoring case when only
+one bookmark fits. There is no prefix or fuzzy matching — use
+[shell completion](#shell-completion) for that. An unknown or ambiguous name
+prints an error to stderr and exits 1.
+
+Bookmarks named `edit`, `list`, `help` or `complete-names` clash with
+subcommands, and names starting with `-` look like options. Reach them with
+`--` — `dm -- list`, `dm -- -scratch` — or pick them in the TUI. Completion
+leaves them out. A mistyped subcommand such as `dirmark lst` reports the
+missing bookmark and suggests `list`.
 
 ### List bookmarks
 

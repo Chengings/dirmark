@@ -18,15 +18,20 @@ dirmark/
 ├── justfile         # Task runner recipes
 ├── src/
 │   ├── main.rs      # Entry point, clap setup, subcommand dispatch
-│   ├── types.rs     # Bookmark struct, Config struct
+│   ├── types.rs     # Bookmark, Config, name lookup (Config::find)
 │   ├── config.rs    # TOML reading, writing defaults, tilde expansion
+│   ├── complete.rs  # name<TAB>hint lines for shell completion
 │   └── tui.rs       # Ratatui TUI logic
 ├── shell/
 │   ├── dm.fish      # Fish wrapper: select bookmark and cd
-│   └── dmf.fish     # Fish wrapper: select bookmark and open in Finder
+│   ├── dmf.fish     # Fish wrapper: select bookmark and open in Finder
+│   ├── _dirmark     # Zsh completion for dirmark, dm, dmf
+│   └── completions/ # Fish completions: dirmark.fish, dm.fish, dmf.fish
+├── bench/           # hyperfine benchmarks: bench.sh, fixtures/, results/
 ├── docs/            # Internal planning and architecture notes
 ├── .gitignore
 ├── AGENTS.md        # This file
+├── CHANGELOG.md     # User-facing changes per version
 └── README.md        # User documentation
 ```
 
@@ -34,8 +39,9 @@ dirmark/
 
 ```
 main.rs
-  ├── types.rs    (Bookmark, Config)
+  ├── types.rs    (Bookmark, Config, LookupError)
   ├── config.rs   (uses types.rs)
+  ├── complete.rs (uses types.rs)
   └── tui.rs      (uses types.rs, config.rs for expand_tilde)
 ```
 
@@ -49,8 +55,20 @@ Priority (highest to lowest):
 ## Shell Wrappers
 
 - `dm` — selects bookmark via TUI and `cd`s into it (zoxide-aware)
-- `dm edit` / `dm list` — passed through directly to `dirmark` (no stdout capture)
+- `dm <name>` / `dmf <name>` — `dirmark <name>` prints the path directly,
+  skipping the TUI (exact match, or case-insensitive if unambiguous)
+- `dm edit` / `dm list` / `dm help` / `-h` / `--help` / `-V` / `--version` — passed
+  through directly to `dirmark` (no stdout capture); `dmf` does the same. Not
+  `-*`: `dm -- <name>` must still capture, as it's how names like `list` are reached
 - `dmf` — selects bookmark via TUI and opens in macOS Finder
+
+## Shell Completion
+
+- `dirmark complete-names` (hidden) prints `name<TAB>hint` per bookmark;
+  hint = description, else path. It runs on every Tab, so it must never
+  create a config file, print errors, or exit non-zero
+- `shell/_dirmark` (zsh) and `shell/completions/*.fish` consume it
+- Run `just lint-shell` after editing shell scripts
 
 ## Key Design Constraints
 
@@ -67,6 +85,7 @@ The shell wrapper `dm()` captures stdout to get the directory path. Therefore:
 | Scenario                | Exit Code |
 |-------------------------|-----------|
 | Success (path selected) | 0         |
+| `dirmark <name>` not found / ambiguous | 1 |
 | User cancelled (q/Esc)  | 1         |
 | Empty bookmark list     | 1         |
 | Config parse error      | 1         |
@@ -93,3 +112,5 @@ The shell wrapper `dm()` captures stdout to get the directory path. Therefore:
 | `just install` | Install binary locally |
 | `just fmt` | Format code |
 | `just clippy` | Lint |
+| `just lint-shell` | Syntax-check zsh/fish/bash scripts |
+| `just bench` | Benchmark start-up paths (`--compare <baseline.json>` checks budgets) |

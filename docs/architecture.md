@@ -4,29 +4,36 @@
 
 dirmark is a lightweight CLI tool for managing a hand-curated list of directory
 bookmarks. It reads a TOML config file, presents an interactive TUI for
-selection, and prints the chosen directory path to stdout. A thin shell wrapper
-function captures this output and performs the actual `cd`.
+selection (or looks a bookmark up by name), and prints the chosen directory path
+to stdout. A thin shell wrapper function captures this output and performs the
+actual `cd`. Shell completion scripts call a hidden subcommand for bookmark
+names.
 
 ```mermaid
 graph TD
     subgraph "Shell Layer"
         DM["dm() shell wrapper"]
         DMF["dmf() Finder wrapper"]
+        COMP["completion scripts (zsh/fish)"]
     end
 
     subgraph "dirmark binary"
         CLI["CLI Parser - main.rs"]
         CFG["Config Resolution - config.rs"]
         TUI["TUI Application - tui.rs"]
-        TYP["Data Types - types.rs"]
+        TYP["Data Types + lookup - types.rs"]
+        CMP["Completion lines - complete.rs"]
     end
 
     TOML["Config File - bookmarks.toml"]
 
     DM -->|"captures stdout"| CLI
     DMF -->|"captures stdout"| CLI
+    COMP -->|"dirmark complete-names"| CLI
     CLI --> CFG
     CLI --> TUI
+    CLI --> CMP
+    CMP --> TYP
     CFG --> TYP
     TUI --> TYP
     TUI -->|"expand_tilde()"| CFG
@@ -36,7 +43,8 @@ graph TD
 | File | Responsibility |
 |------|----------------|
 | `src/main.rs` | Entry point, clap CLI parsing, command dispatch |
-| `src/types.rs` | `Bookmark` and `Config` structs with serde derives |
+| `src/types.rs` | `Bookmark` and `Config` structs with serde derives; `Config::find` name lookup |
+| `src/complete.rs` | `completion_lines()` — `name<TAB>hint` output for shell completion |
 | `src/config.rs` | Config path resolution, TOML I/O, tilde expansion |
 | `src/tui.rs` | TUI app state, rendering, event loop, search filtering |
 
@@ -48,8 +56,11 @@ graph LR
     types["types.rs"]
     config["config.rs"]
     tui["tui.rs"]
+    complete["complete.rs"]
 
     main -->|"mod types"| types
+    main -->|"mod complete"| complete
+    complete -->|"use crate::types"| types
     main -->|"mod config"| config
     main -->|"mod tui"| tui
     config -->|"use crate::types"| types
@@ -60,7 +71,8 @@ graph LR
 All dependencies are uni-directional. `types.rs` sits at the bottom with no
 internal dependencies. `config.rs` depends only on `types.rs`. `tui.rs` depends
 on both `types.rs` (for `Bookmark`) and `config.rs` (for `expand_tilde()`).
-`main.rs` orchestrates all three modules but contains no domain logic itself.
+`complete.rs` depends only on `types.rs`. `main.rs` orchestrates the modules but
+contains no domain logic itself.
 
 ---
 
@@ -100,6 +112,11 @@ sequenceDiagram
     CLI-->>DM: exit(0)
     DM->>Shell: cd /home/user/Projects
 ```
+
+With a name argument (`dm Projects` → `dirmark Projects`), `main.rs` calls
+`Config::find(name)` after `load_config()` instead of `run_tui()`, then prints
+`expand_tilde(bookmark.path)` the same way. A miss or an ambiguous name prints
+an error to stderr and exits 1 with empty stdout, so the wrapper doesn't `cd`.
 
 ---
 
@@ -143,6 +160,7 @@ classDiagram
     class Bookmark {
         +String name
         +String path
+        +Option~String~ description
     }
     Config --> "0..*" Bookmark
 ```
@@ -151,6 +169,7 @@ classDiagram
 |--------|-------|------|-------------|
 | `Bookmark` | `name` | `String` | Human-readable label shown in the TUI |
 | `Bookmark` | `path` | `String` | Directory path; `~` stored literally, expanded at selection time |
+| `Bookmark` | `description` | `Option<String>` | Optional note on what the directory is for; shown in shell completion and read by AI agents, not by the TUI. `#[serde(default, skip_serializing_if = "Option::is_none")]` keeps older files valid and omits the key when absent |
 | `Config` | `bookmarks` | `Vec<Bookmark>` | Ordered list; position determines display order and number shortcut |
 
 The TOML `[[bookmarks]]` array-of-tables syntax maps directly to `Vec<Bookmark>`:
@@ -163,6 +182,7 @@ path = "~/dotfiles"
 [[bookmarks]]
 name = "work api"
 path = "~/dev/work/api"
+description = "Work API service repository"
 ```
 
 Source: `Bookmark` and `Config` structs in `types.rs`
@@ -205,8 +225,9 @@ Source: `config_path()` in `config.rs`
 ### 5.3 Tilde Expansion
 
 Paths in the config file store `~` literally (e.g. `~/Projects`). Expansion to an
-absolute path happens only at selection time in `confirm_selection()`, not
-at config load time. This preserves the user's intent in the config file and avoids
+absolute path happens only at selection time (`confirm_selection()` or direct
+lookup), not at config load time. Only a bare `~` or a leading `~/` is
+expanded; `~user/…` is left as written. This preserves the user's intent in the config file and avoids
 hardcoding home directory paths into persistent storage.
 
 > **Design Decision — Why defer tilde expansion?** Storing `~` literally means
@@ -232,15 +253,27 @@ Source: `generate_default_config()` in `config.rs`
 ### 6.1 Clap Structures
 
 ```rust
+#[command(args_conflicts_with_subcommands = true)]
 struct Cli {
-    command: Option<Command>,  // None = TUI mode (default)
+    name: Option<String>,      // Some = direct lookup, skip the TUI
+    command: Option<Command>,  // None (and no name) = TUI mode (default)
 }
 
 enum Command {
-    Edit,  // Open config in editor
-    List,  // Print bookmarks to stdout
+    Edit,           // Open config in editor
+    List,           // Print bookmarks to stdout
+    #[command(hide = true)]
+    CompleteNames,  // name<TAB>hint lines for shell completion
 }
 ```
+
+`args_conflicts_with_subcommands` makes `dirmark list` parse as the subcommand
+rather than a bookmark named "list". Bookmarks named `edit`, `list`, `help`
+(clap's built-in) or `complete-names`, or starting with `-`, are reached with
+`dirmark -- <name>`; completion omits them. Because any unknown word is now a
+bookmark name, a `NotFound` lookup suggests a visible subcommand with the same
+first letter within two edits (`dirmark lst` → `list`). Lookup reads the config
+with `read_config()`, so a miss never creates a default file.
 
 Source: `Cli` and `Command` in `main.rs`
 
@@ -251,7 +284,11 @@ flowchart TD
     PARSE([Parse CLI args]) --> MATCH{Subcommand?}
 
     MATCH -->|None| LOAD_TUI[load_config]
-    LOAD_TUI --> RUN_TUI[run_tui]
+    LOAD_TUI --> HASNAME{name given?}
+    HASNAME -->|yes| FIND["Config::find(name)"]
+    FIND -->|Ok| PRINT_FOUND["println!(expand_tilde(path))"]
+    FIND -->|Err| EXIT1_FIND["stderr message, exit(1)"]
+    HASNAME -->|no| RUN_TUI[run_tui]
     RUN_TUI -->|Some path| PRINT["println!(path) to stdout"]
     RUN_TUI -->|None| EXIT1["exit(1)"]
 
@@ -264,7 +301,26 @@ flowchart TD
 
     MATCH -->|List| LOAD_LIST[load_config]
     LOAD_LIST --> FORMAT["Print numbered list to stdout"]
+
+    MATCH -->|CompleteNames| CPATH[config_path]
+    CPATH --> CEXISTS{exists and parses?}
+    CEXISTS -->|yes| CLINES["completion_lines() to stdout"]
+    CEXISTS -->|no| CQUIET["print nothing, exit(0)"]
 ```
+
+**Name matching** (`Config::find`): exact match first; otherwise a
+case-insensitive match when exactly one distinct name fits; duplicates resolve
+to the first in file order. No prefix or fuzzy matching — completion covers
+partial names, and a wrong guess would `cd` somewhere unintended.
+
+**`complete-names` never fails visibly**: it runs on every Tab, so it uses
+`read_config()` (one read, `Ok(None)` when missing) rather than `load_config()`
+(which creates a default file), prints no errors, and always exits 0. It omits
+bookmarks `dirmark <name>` can't reach: names clap routes to a subcommand
+(`reserved_names()`, taken from the clap definition) and names starting with
+`-`. Control characters in a description become spaces, falling back to the
+path if nothing is left; a name containing one is skipped, since the line format
+can't carry it.
 
 **Editor resolution chain**: `$VISUAL` → `$EDITOR` → `vi`. The editor process
 inherits stdin, stdout, and stderr for full interactive control.
@@ -447,6 +503,26 @@ The `dmf` wrapper captures `dirmark`'s stdout, verifies the directory exists wit
 
 Shell wrapper source files: `shell/dm.fish`, `shell/dmf.fish`
 
+### Completion
+
+| Shell | File | Completes |
+|-------|------|-----------|
+| zsh | `shell/_dirmark` (`#compdef dirmark dm dmf`) | `dirmark`, `dm`: `edit`, `list`, names; `dmf`: names only |
+| fish | `shell/completions/dirmark.fish` | `edit`, `list`, names, `-h`, `-V` |
+| fish | `shell/completions/dm.fish` | `edit`, `list`, names (not `complete -w dirmark`, which would offer flags `dm` would `cd` into) |
+| fish | `shell/completions/dmf.fish` | Names only |
+
+All call `command dirmark complete-names`, which prints `name<TAB>hint`
+(description, else path). fish reads this format natively; zsh splits on the
+tab and escapes `:` for `_describe`. zsh passes
+`-M 'm:{a-zA-Z}={A-Za-z}'` so names match case-insensitively without user
+`zstyle` (ASCII letters only — zsh's matcher didn't fold non-ASCII case in
+testing); fish matches case-insensitively already. Backslashes are escaped in
+both the name and the hint, since `_describe` strips them from both. Only the first argument is
+completed. Hand-written rather than clap_complete's dynamic engine, which is
+still behind the `unstable-dynamic` feature
+([clap#3166](https://github.com/clap-rs/clap/issues/3166)).
+
 ---
 
 ## 9. Exit Codes
@@ -459,6 +535,9 @@ Shell wrapper source files: `shell/dm.fish`, `shell/dmf.fish`
 | Config parse error | 1 | Empty |
 | `dirmark edit` | Editor's exit code | N/A |
 | `dirmark list` | 0 | Bookmark listing |
+| `dirmark <name>` found | 0 | Expanded path |
+| `dirmark <name>` not found / ambiguous | 1 | Empty |
+| `dirmark complete-names` | 0 (always) | `name<TAB>hint` lines, or empty |
 
 ---
 
@@ -468,10 +547,16 @@ Shell wrapper source files: `shell/dm.fish`, `shell/dmf.fish`
 
 | Module | Tests | What's Covered |
 |--------|-------|----------------|
-| `types.rs` | 3 | TOML deserialise (valid, empty), serialise round-trip |
-| `config.rs` | 7 | Tilde expansion (3 cases), config path resolution, default generation, malformed TOML, valid file loading |
+| `types.rs` | 13 | TOML deserialize (valid, empty, with/without description), round-trip, `Config::find` (exact, case-insensitive, exact-over-insensitive, ambiguous, not found, spaces, duplicates), error messages |
+| `config.rs` | 11 | Tilde expansion (5 cases, including bare `~` and untouched `~user`), config path resolution, default generation, malformed TOML, valid file loading, `read_config` on a missing file creates nothing, default generation never overwrites an existing file |
+| `complete.rs` | 7 | Description hint, path fallback (including blank after sanitizing), control-character sanitizing, reserved and `-` names skipped, duplicate names listed once, uncompletable names skipped |
+| `main.rs` | 9 | clap definition `debug_assert`, subcommand vs name parsing, hidden subcommand, name + subcommand rejected, subcommand names (all vs visible), edit distance, typo hints |
 | `tui.rs` | 5 | Search filter (substring, case-insensitive, empty query, no match), filtered navigation wrapping |
-| **Total** | **15** | |
+| **Total** | **45** | |
+
+Shell completion is verified manually in interactive zsh and fish (see
+`docs/dirmark-plan-2026-11-18.md`, Phase 15). Start-up latency is tracked with
+`just bench` against `bench/results/*-baseline.json`.
 
 ### 10.2 Test Isolation
 

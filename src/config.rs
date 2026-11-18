@@ -79,8 +79,20 @@ pub fn generate_default_config(path: &Path) -> Result<Config, String> {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
     }
 
-    let mut file =
-        fs::File::create(path).map_err(|e| format!("Failed to create config file: {e}"))?;
+    // create_new: if another process (an editor mid-save, a concurrent `dm`)
+    // created the file since we looked, use theirs rather than truncate it
+    let mut file = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return read_config(path)?
+                .ok_or_else(|| format!("{} vanished while being created", path.display()));
+        }
+        Err(e) => return Err(format!("Failed to create config file: {e}")),
+    };
     file.write_all(content.as_bytes())
         .map_err(|e| format!("Failed to write config file: {e}"))?;
 
@@ -89,15 +101,26 @@ pub fn generate_default_config(path: &Path) -> Result<Config, String> {
     Ok(config)
 }
 
+/// Read and parse the config without side effects: `Ok(None)` if the file
+/// doesn't exist. A single read, so there's no exists-then-read race.
+pub fn read_config(path: &Path) -> Result<Option<Config>, String> {
+    let content = match fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Failed to read {}: {e}", path.display())),
+    };
+
+    toml::from_str(&content)
+        .map(Some)
+        .map_err(|e| format!("Failed to parse {}: {e}", path.display()))
+}
+
+/// Read the config, creating a default file first if it doesn't exist.
 pub fn load_config_from(path: &Path) -> Result<Config, String> {
-    if !path.exists() {
-        return generate_default_config(path);
+    match read_config(path)? {
+        Some(config) => Ok(config),
+        None => generate_default_config(path),
     }
-
-    let content =
-        fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-
-    toml::from_str(&content).map_err(|e| format!("Failed to parse {}: {e}", path.display()))
 }
 
 pub fn load_config() -> Result<Config, String> {
@@ -126,6 +149,17 @@ mod tests {
     #[test]
     fn expand_tilde_leaves_other_users_alone() {
         assert_eq!(expand_tilde("~bob/x"), "~bob/x");
+    }
+
+    #[test]
+    fn read_config_missing_file_is_none_and_creates_nothing() {
+        let dir = std::env::temp_dir().join("dirmark-test-read-missing");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("dirmark.toml");
+
+        assert!(read_config(&path).unwrap().is_none());
+        assert!(!path.exists());
+        assert!(!dir.exists());
     }
 
     #[test]
@@ -186,6 +220,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parsed.bookmarks.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generate_default_config_keeps_existing_file() {
+        let dir = std::env::temp_dir().join("dirmark-test-generate-existing");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("dirmark.toml");
+        let content = "[[bookmarks]]\nname = \"mine\"\npath = \"/m\"\n";
+        fs::write(&path, content).unwrap();
+
+        // Simulates the file appearing between the read and the create
+        let config = generate_default_config(&path).unwrap();
+        assert_eq!(config.bookmarks[0].name, "mine");
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
 
         let _ = fs::remove_dir_all(&dir);
     }

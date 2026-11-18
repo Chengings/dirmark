@@ -1,0 +1,38 @@
+#compdef dirmark dm dmf
+
+# zsh completion for dirmark and its dm/dmf wrappers.
+# First argument only: bookmark names (with descriptions) for all three;
+# dirmark and dm also offer the edit/list subcommands. Install into a
+# directory on $fpath before compinit runs (`just install-zsh`).
+
+_dirmark() {
+  (( CURRENT == 2 )) || return 1
+
+  local -a bookmarks subcommands
+  local line name hint ret=1
+
+  for line in ${(f)"$(command dirmark complete-names 2>/dev/null)"}; do
+    name=${line%%$'\t'*}
+    hint=${line#*$'\t'}
+    # _describe treats backslash as an escape in both halves and splits on
+    # the first unescaped colon: escape backslashes, then colons in the name
+    bookmarks+=("${${name//\\/\\\\}//:/\\:}:${hint//\\/\\\\}")
+  done
+
+  if [[ $service != dmf ]]; then
+    subcommands=(
+      'edit:Open the config file in your editor'
+      'list:List all bookmarks without launching the TUI'
+    )
+    _describe -t commands 'subcommand' subcommands && ret=0
+  fi
+
+  # -M: bookmark names match case-insensitively, regardless of user zstyle.
+  # ASCII only: zsh's matcher didn't fold non-ASCII case in testing, even with
+  # [:lower:]/[:upper:] classes
+  _describe -t bookmarks 'bookmark' bookmarks -M 'm:{a-zA-Z}={A-Za-z}' && ret=0
+
+  return ret
+}
+
+_dirmark "$@"

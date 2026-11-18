@@ -24,15 +24,42 @@ install: release
         echo "Installed {{binary_name}} to $SYSTEM_BIN"
     fi
 
-# Install fish shell functions to ~/.config/fish/functions/
+# Install fish functions and completions to ~/.config/fish/
 install-fish:
     #!/usr/bin/env sh
     set -eu
     FISH_FUNC="$HOME/.config/fish/functions"
-    mkdir -p "$FISH_FUNC"
+    FISH_COMP="$HOME/.config/fish/completions"
+    mkdir -p "$FISH_FUNC" "$FISH_COMP"
     cp shell/dm.fish "$FISH_FUNC/dm.fish"
     cp shell/dmf.fish "$FISH_FUNC/dmf.fish"
     echo "Installed dm.fish and dmf.fish to $FISH_FUNC"
+    cp shell/completions/dirmark.fish shell/completions/dm.fish shell/completions/dmf.fish "$FISH_COMP/"
+    echo "Installed dirmark, dm and dmf completions to $FISH_COMP"
+
+# Install zsh completion (_dirmark covers dirmark, dm and dmf)
+install-zsh dir="$HOME/.local/share/zsh/site-functions":
+    #!/usr/bin/env sh
+    set -eu
+    mkdir -p "{{dir}}"
+    cp shell/_dirmark "{{dir}}/_dirmark"
+    echo "Installed _dirmark to {{dir}}"
+    echo "Make sure {{dir}} is on \$fpath before compinit runs, then restart zsh"
+
+# Syntax-check shell scripts (fish checks one file per invocation)
+lint-shell:
+    #!/usr/bin/env sh
+    set -eu
+    zsh -n shell/_dirmark
+    for f in shell/*.fish shell/completions/*.fish; do
+        fish --no-execute "$f"
+    done
+    if command -v shellcheck >/dev/null; then
+        shellcheck bench/bench.sh bench/gen-large.sh
+    else
+        echo "shellcheck not found; skipped bench/*.sh" >&2
+    fi
+    echo "Shell scripts OK"
 
 # Run all tests
 test:

@@ -1,3 +1,4 @@
+mod complete;
 mod config;
 mod tui;
 mod types;
@@ -26,6 +27,9 @@ enum Command {
     Edit,
     /// List all bookmarks without launching the TUI
     List,
+    /// Print `name<TAB>hint` lines for the shell completion scripts
+    #[command(hide = true)]
+    CompleteNames,
 }
 
 /// Subcommand names (and aliases) as clap sees them, including its built-in
@@ -209,6 +213,22 @@ fn main() {
                 .collect();
             emit(&listing);
         }
+        Some(Command::CompleteNames) => {
+            // Runs on every Tab: never create a config file, never print
+            // errors into the user's prompt, always exit 0
+            let Ok(path) = config::config_path() else {
+                return;
+            };
+            let Ok(Some(cfg)) = config::read_config(&path) else {
+                return;
+            };
+            // One write: stdout is line-buffered, and this runs per keypress
+            let text: String = complete::completion_lines(&cfg, &subcommand_names(true))
+                .into_iter()
+                .map(|line| line + "\n")
+                .collect();
+            let _ = std::io::stdout().lock().write_all(text.as_bytes());
+        }
     }
 }
 
@@ -243,11 +263,20 @@ mod tests {
     }
 
     #[test]
+    fn parse_hidden_complete_names() {
+        let cli = Cli::try_parse_from(["dirmark", "complete-names"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::CompleteNames)));
+    }
+
+    #[test]
     fn subcommand_names_cover_all_subcommands() {
         let names = subcommand_names(true);
-        for n in ["edit", "list", "help"] {
+        for n in ["edit", "list", "help", "complete-names"] {
             assert!(names.iter().any(|r| r == n), "missing {n} in {names:?}");
         }
+        assert!(!subcommand_names(false)
+            .iter()
+            .any(|n| n == "complete-names"));
     }
 
     #[test]
@@ -264,6 +293,7 @@ mod tests {
         assert_eq!(similar_subcommand("EDTI").as_deref(), Some("edit"));
         assert_eq!(similar_subcommand("Obsidian main vault"), None);
         assert_eq!(similar_subcommand("temp"), None);
+        assert_eq!(similar_subcommand("complete-name"), None);
     }
 
     #[test]

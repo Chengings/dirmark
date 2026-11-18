@@ -31,10 +31,14 @@ pub fn config_path() -> Result<PathBuf, String> {
     Ok(home.join(".config/dirmark/bookmarks.toml"))
 }
 
+/// Expand a leading `~` or `~/` to the home directory. `~user` forms are
+/// left untouched: resolving another user's home isn't supported.
 pub fn expand_tilde(path: &str) -> String {
     if let Some(rest) = path.strip_prefix('~') {
-        if let Some(home) = dirs::home_dir() {
-            return format!("{}{rest}", home.display());
+        if rest.is_empty() || rest.starts_with('/') {
+            if let Some(home) = dirs::home_dir() {
+                return format!("{}{rest}", home.display());
+            }
         }
     }
     path.to_string()
@@ -107,6 +111,17 @@ mod tests {
         let result = expand_tilde("~/foo");
         let home = dirs::home_dir().unwrap();
         assert_eq!(result, format!("{}/foo", home.display()));
+    }
+
+    #[test]
+    fn expand_tilde_bare() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(expand_tilde("~"), home.display().to_string());
+    }
+
+    #[test]
+    fn expand_tilde_leaves_other_users_alone() {
+        assert_eq!(expand_tilde("~bob/x"), "~bob/x");
     }
 
     #[test]

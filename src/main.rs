@@ -2,6 +2,8 @@ mod config;
 mod tui;
 mod types;
 
+use std::io::Write;
+
 use clap::{Parser, Subcommand};
 
 /// A lightweight CLI tool for managing directory bookmarks.
@@ -20,6 +22,23 @@ enum Command {
     List,
 }
 
+fn fail(msg: impl std::fmt::Display) -> ! {
+    eprintln!("dirmark: {msg}");
+    std::process::exit(1);
+}
+
+/// Write to stdout. A closed pipe (`dirmark list | head -1`) means the reader
+/// has gone, so stop quietly; any other write error exits 1, so a wrapper
+/// never mistakes a failed write for a selected path.
+fn emit(text: &str) {
+    let mut out = std::io::stdout().lock();
+    if let Err(e) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        if e.kind() != std::io::ErrorKind::BrokenPipe {
+            fail(format_args!("failed to write output: {e}"));
+        }
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -35,9 +54,7 @@ fn main() {
             };
 
             match tui::run_tui(config.bookmarks) {
-                Ok(Some(path)) => {
-                    println!("{path}");
-                }
+                Ok(Some(path)) => emit(&format!("{path}\n")),
                 Ok(None) => {
                     std::process::exit(1);
                 }
@@ -104,15 +121,21 @@ fn main() {
                 .max()
                 .unwrap_or(0);
 
-            for (i, bm) in cfg.bookmarks.iter().enumerate() {
-                println!(
-                    "{}. {:width$}  {}",
-                    i + 1,
-                    bm.name,
-                    bm.path,
-                    width = max_name_len
-                );
-            }
+            let listing: String = cfg
+                .bookmarks
+                .iter()
+                .enumerate()
+                .map(|(i, bm)| {
+                    format!(
+                        "{}. {:width$}  {}\n",
+                        i + 1,
+                        bm.name,
+                        bm.path,
+                        width = max_name_len
+                    )
+                })
+                .collect();
+            emit(&listing);
         }
     }
 }

@@ -278,6 +278,7 @@ mod tests {
             .map(|n| Bookmark {
                 name: n.to_string(),
                 path: format!("~/{n}"),
+                description: None,
             })
             .collect()
     }

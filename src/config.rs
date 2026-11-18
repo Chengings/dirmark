@@ -55,17 +55,21 @@ pub fn generate_default_config(path: &Path) -> Result<Config, String> {
             Bookmark {
                 name: "Downloads".to_string(),
                 path: "~/Downloads".to_string(),
+                description: None,
             },
             Bookmark {
                 name: "Temp".to_string(),
                 path: tmp_path,
+                description: None,
             },
         ],
     };
 
     let header = "# dirmark bookmarks\n\
                   # Edit this file to add, remove, or reorder your bookmarks.\n\
-                  # Order in this file = display order = number shortcut.\n\n";
+                  # Order in this file = display order = number shortcut.\n\
+                  # Optional per-bookmark field:\n\
+                  #   description = \"What this directory is for\"\n\n";
 
     let toml_body =
         toml::to_string(&config).map_err(|e| format!("Failed to serialise config: {e}"))?;
@@ -169,6 +173,9 @@ mod tests {
         // Verify file was written and is parseable
         let content = fs::read_to_string(&path).unwrap();
         assert!(content.starts_with("# dirmark bookmarks"));
+        // Header documents the optional field; the body doesn't emit it
+        assert!(content.contains("#   description = "));
+        assert!(!content.lines().any(|l| l.starts_with("description")));
         let parsed: Config = toml::from_str(
             content
                 .lines()

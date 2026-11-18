@@ -1,0 +1,59 @@
+{
+  "meta": {
+    "commit": "da6a9e3-dirty",
+    "date": "2026-11-18 19:56:12 GMT",
+    "machine": "Darwin 27.2.0 arm64, Apple M4",
+    "hyperfine": "hyperfine 1.20.0",
+    "memory": "System-wide memory free percentage: 46%",
+    "runs": 200
+  },
+  "size_bytes": 934736,
+  "skipped": [
+    "small/lookup",
+    "small/complete-names",
+    "large/lookup",
+    "large/complete-names"
+  ],
+  "results": [
+    {
+      "fixture": "small",
+      "name": "version",
+      "median": 0.0013841875,
+      "mean": 0.00141847727,
+      "stddev": 0.00014436811429029538,
+      "min": 0.001304042,
+      "max": 0.0030246250000000004,
+      "p95": 0.001640958
+    },
+    {
+      "fixture": "small",
+      "name": "list",
+      "median": 0.0014275630000000002,
+      "mean": 0.0014366152049999992,
+      "stddev": 0.00004500995246942028,
+      "min": 0.001368042,
+      "max": 0.001660708,
+      "p95": 0.0015281250000000002
+    },
+    {
+      "fixture": "large",
+      "name": "version",
+      "median": 0.0013895415,
+      "mean": 0.0013949531050000002,
+      "stddev": 0.00003861634428976287,
+      "min": 0.0012988750000000001,
+      "max": 0.001601083,
+      "p95": 0.0014693330000000002
+    },
+    {
+      "fixture": "large",
+      "name": "list",
+      "median": 0.0020024375,
+      "mean": 0.0020082631200000005,
+      "stddev": 0.000034865910267473254,
+      "min": 0.0019484160000000001,
+      "max": 0.0021880000000000003,
+      "p95": 0.00207375
+    }
+  ]
+}

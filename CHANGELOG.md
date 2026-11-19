@@ -36,6 +36,8 @@ Notable changes to dirmark. The format follows
 
 ### Fixed
 
+- Ctrl-C now quits the TUI. It used to do nothing, and in search Ctrl-C,
+  Ctrl-D and other Ctrl chords were typed into the query as plain letters.
 - A path such as `~bob/x` was expanded into the current user's home
   directory (`/Users/you` followed by `bob/x`). Only `~` and `~/…` are expanded now.
 - `dirmark list | head` and other early-closing pipes no longer crash with a

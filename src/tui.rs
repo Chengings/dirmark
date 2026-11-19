@@ -2,7 +2,7 @@ use std::io::{self, stderr};
 
 use ratatui::{
     backend::CrosstermBackend,
-    crossterm::event::{self, Event, KeyCode, KeyEventKind},
+    crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     layout::{Constraint, Layout},
     style::{Modifier, Style},
     text::{Line, Span},
@@ -172,53 +172,69 @@ impl App {
 
     fn handle_events(&mut self) -> io::Result<()> {
         if let Event::Key(key) = event::read()? {
-            if key.kind != KeyEventKind::Press {
-                return Ok(());
-            }
+            self.handle_key(key);
+        }
+        Ok(())
+    }
 
-            if self.search_mode {
-                match key.code {
-                    KeyCode::Esc => {
-                        self.search_mode = false;
-                        self.search_query.clear();
-                        self.update_filter();
-                    }
-                    KeyCode::Enter => {
-                        self.search_mode = false;
-                    }
-                    KeyCode::Backspace => {
-                        if self.search_query.is_empty() {
-                            self.search_mode = false;
-                        } else {
-                            self.search_query.pop();
-                            self.update_filter();
-                        }
-                    }
-                    KeyCode::Char(c) => {
-                        self.search_query.push(c);
-                        self.update_filter();
-                    }
-                    _ => {}
-                }
-                return Ok(());
-            }
+    fn handle_key(&mut self, key: KeyEvent) {
+        if key.kind != KeyEventKind::Press {
+            return;
+        }
 
+        // Raw mode turns Ctrl-C into a key press rather than SIGINT, so
+        // handle it here. Other Ctrl chords are ignored, so search never
+        // types them as plain letters. Ctrl+Alt is left alone: some
+        // terminals report AltGr characters that way
+        let mods = key.modifiers;
+        if mods.contains(KeyModifiers::CONTROL) && !mods.contains(KeyModifiers::ALT) {
+            if key.code == KeyCode::Char('c') {
+                self.should_quit = true;
+            }
+            return;
+        }
+
+        if self.search_mode {
             match key.code {
-                KeyCode::Up | KeyCode::Char('k') => self.move_up(),
-                KeyCode::Down | KeyCode::Char('j') => self.move_down(),
-                KeyCode::Enter => self.confirm_selection(),
-                KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
-                KeyCode::Char('/') => {
-                    self.search_mode = true;
+                KeyCode::Esc => {
+                    self.search_mode = false;
                     self.search_query.clear();
+                    self.update_filter();
                 }
-                KeyCode::Char(c) if ('1'..='9').contains(&c) => {
-                    self.select_by_number(c as usize - '0' as usize);
+                KeyCode::Enter => {
+                    self.search_mode = false;
+                }
+                KeyCode::Backspace => {
+                    if self.search_query.is_empty() {
+                        self.search_mode = false;
+                    } else {
+                        self.search_query.pop();
+                        self.update_filter();
+                    }
+                }
+                KeyCode::Char(c) => {
+                    self.search_query.push(c);
+                    self.update_filter();
                 }
                 _ => {}
             }
+            return;
         }
-        Ok(())
+
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => self.move_up(),
+            KeyCode::Down | KeyCode::Char('j') => self.move_down(),
+            KeyCode::Enter => self.confirm_selection(),
+            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('/') => {
+                self.search_mode = true;
+                self.search_query.clear();
+            }
+            KeyCode::Char(c) if ('1'..='9').contains(&c) => {
+                self.select_by_number(c as usize - '0' as usize);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -281,6 +297,53 @@ mod tests {
                 description: None,
             })
             .collect()
+    }
+
+    fn press(app: &mut App, code: KeyCode, modifiers: KeyModifiers) {
+        app.handle_key(KeyEvent::new(code, modifiers));
+    }
+
+    #[test]
+    fn ctrl_c_quits_without_choosing() {
+        let mut app = App::new(make_bookmarks(&["A", "B"]));
+        press(&mut app, KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert!(app.should_quit);
+        assert_eq!(app.chosen, None);
+    }
+
+    #[test]
+    fn ctrl_c_quits_from_search() {
+        let mut app = App::new(make_bookmarks(&["A", "B"]));
+        press(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('a'), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert!(app.should_quit);
+        assert_eq!(app.search_query, "a");
+        assert_eq!(app.chosen, None);
+    }
+
+    #[test]
+    fn other_ctrl_chords_are_not_typed_into_search() {
+        let mut app = App::new(make_bookmarks(&["A", "B"]));
+        press(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+        for c in ['d', 'z', 'u'] {
+            press(&mut app, KeyCode::Char(c), KeyModifiers::CONTROL);
+        }
+        assert_eq!(app.search_query, "");
+        assert!(app.search_mode);
+        assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn ctrl_alt_char_is_typed_into_search() {
+        let mut app = App::new(make_bookmarks(&["A", "B"]));
+        press(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+        press(
+            &mut app,
+            KeyCode::Char('@'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        );
+        assert_eq!(app.search_query, "@");
     }
 
     #[test]

@@ -23,8 +23,8 @@ Add to your `.bashrc` or `.zshrc`:
 
 ```bash
 dm() {
-  case "$1" in
-    edit|list|help|-h|--help|-V|--version) dirmark "$@"; return ;;
+  case "${1-}" in
+    edit|list|help|-[!-]*|--?*) dirmark "$@"; return ;;
   esac
   local dir
   dir="$(dirmark "$@")" || return
@@ -36,8 +36,8 @@ dm() {
 }
 
 dmf() {
-  case "$1" in
-    edit|list|help|-h|--help|-V|--version) dirmark "$@"; return ;;
+  case "${1-}" in
+    edit|list|help|-[!-]*|--?*) dirmark "$@"; return ;;
   esac
   local dir
   dir="$(dirmark "$@")" || return
@@ -48,6 +48,10 @@ dmf() {
   open "$dir"
 }
 ```
+
+`edit`, `list`, `help` and any option (`-h`, `-hV`, `--version`) go
+straight to `dirmark`. A bare `--` doesn't, so `dm -- list`
+still reaches a bookmark named `list`.
 
 Then reload: `source ~/.zshrc` (or `source ~/.bashrc`).
 
@@ -64,7 +68,7 @@ where fish autoloads them on first use.
 
 - `dm` — select a bookmark and `cd` into it (zoxide-aware)
 - `dm <name>` — `cd` straight to a bookmark by name
-- `dm edit` / `dm list` / `dm --help` — passed through directly to `dirmark`
+- `dm edit` / `dm list` / `dm --help` and any other option — passed through directly to `dirmark`
   (`dmf` passes the same through)
 - `dmf` / `dmf <name>` — open a bookmark in Finder
 

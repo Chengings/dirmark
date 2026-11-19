@@ -493,7 +493,8 @@ The `dm` wrapper captures `dirmark`'s stdout and `cd`s into the selected
 directory. If zoxide shell integration is loaded, it invokes `__zoxide_cd` instead
 of the builtin `cd` so the visit is tracked in zoxide's frecency database.
 
-The `edit` and `list` subcommands are passed through directly to `dirmark` without
+The `edit`, `list` and `help` subcommands, and any option (an argument starting
+with `-` other than a bare `--`), are passed through directly to `dirmark` without
 stdout capture, since they don't produce a path to navigate to.
 
 ### dmf — Finder Integration

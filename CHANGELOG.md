@@ -27,9 +27,9 @@ Notable changes to dirmark. The format follows
 - A word that isn't a subcommand is now treated as a bookmark name. A
   mistyped subcommand such as `dirmark lst` reports the missing bookmark and
   suggests `list`.
-- `dm` and `dmf` pass `edit`, `list`, `help`, `-h`, `--help`, `-V` and
-  `--version` through to `dirmark` instead of treating the output as a path.
-  `dmf` previously passed nothing through.
+- `dm` and `dmf` pass `edit`, `list`, `help` and any option, such as `-h`,
+  `-hV` or `--version`, through to `dirmark` instead of treating the output
+  as a path. `dmf` previously passed nothing through.
 - Bookmarks named `edit`, `list`, `help` or `complete-names`, or starting
   with `-`, are reached with `--`, as in `dm -- list`.
 - New default config files include a commented `description` example.
@@ -38,6 +38,8 @@ Notable changes to dirmark. The format follows
 
 - Ctrl-C now quits the TUI. It used to do nothing, and in search Ctrl-C,
   Ctrl-D and other Ctrl chords were typed into the query as plain letters.
+- The bash/zsh `dm` and `dmf` in the README no longer fail with
+  "parameter not set" when run with no arguments under `set -u`.
 - A path such as `~bob/x` was expanded into the current user's home
   directory (`/Users/you` followed by `bob/x`). Only `~` and `~/…` are expanded now.
 - `dirmark list | head` and other early-closing pipes no longer crash with a

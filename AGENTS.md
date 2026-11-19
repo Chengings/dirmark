@@ -57,9 +57,10 @@ Priority (highest to lowest):
 - `dm` — selects bookmark via TUI and `cd`s into it (zoxide-aware)
 - `dm <name>` / `dmf <name>` — `dirmark <name>` prints the path directly,
   skipping the TUI (exact match, or case-insensitive if unambiguous)
-- `dm edit` / `dm list` / `dm help` / `-h` / `--help` / `-V` / `--version` — passed
-  through directly to `dirmark` (no stdout capture); `dmf` does the same. Not
-  `-*`: `dm -- <name>` must still capture, as it's how names like `list` are reached
+- `dm edit` / `dm list` / `dm help` and any argument starting with `-` (`-h`,
+  `-hV`, `--version`) — passed through directly to `dirmark` (no stdout
+  capture); `dmf` does the same. Except a bare `--`: `dm -- <name>` must still
+  capture, as it's how names like `list` are reached
 - `dmf` — selects bookmark via TUI and opens in macOS Finder
 
 ## Shell Completion

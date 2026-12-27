@@ -10,10 +10,12 @@ Usage: bench/bench.sh [--label NAME] [--runs N] [--compare BASE.json [--current 
   --label NAME      Suffix for the results file name (e.g. baseline, phase13)
   --runs N          hyperfine runs per command (default 200)
   --compare FILE    Compare this run against a previous results JSON and
-                    check the Phase 12 budgets; exit 3 on a breach
+                    check the Phase 12 budgets; exit 3 on a breach,
+                    or if a command in FILE is missing from this run
   --current FILE    With --compare: skip benchmarking and compare FILE instead
 
 Results: bench/results/<YYYY-MM-DD>-<commit>[-dirty][-<label>].{md,json}
+If that name is taken, -<HHMMSS> is added: results are never overwritten.
 EOF
 }
 
@@ -76,6 +78,8 @@ run_benchmarks() {
     hash=$(git rev-parse --short HEAD)
     git diff --quiet HEAD -- src Cargo.toml Cargo.lock || hash+="-dirty"
     out=bench/results/$(date +%F)-$hash${label:+-$label}
+    # Never overwrite results: they may be the --compare baseline
+    if [[ -e $out.json || -e $out.md ]]; then out+=-$(date +%H%M%S); fi
     mkdir -p bench/results
 
     # Darwin temp dir: left for the OS to clean
@@ -201,6 +205,10 @@ compare_results() {
                 | {row: "\($t.fixture)\tfish Tab (tab − true)\t\($d | r2)\t-\t-\t\($fishms) ms",
                    breach: ($d > $fishms)}
               end),
+          # Skipped in this run, so not compared above: the command broke
+          ($B.results[] | select(cur(.fixture; .name) == null)
+            | {row: "\(.fixture)\t\(.name)\tmissing\t\(.median | ms) (\(.name))\t-\t-",
+               breach: true}),
           (((($C.size_bytes / $B.size_bytes) - 1) * 100) as $d
             | {row: "-\tbinary size (bytes)\t\($C.size_bytes)\t\($B.size_bytes)\t\($d | r2)%\t\($sizepct)%",
                breach: ($d > $sizepct)})

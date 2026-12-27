@@ -40,6 +40,9 @@ Notable changes to dirmark. The format follows
 
 - Ctrl-C now quits the TUI. It used to do nothing, and in search Ctrl-C,
   Ctrl-D and other Ctrl chords were typed into the query as plain letters.
+- Pressing `/` again after a search now shows the full list. The old filter
+  used to stay in place behind an empty search box, so a number key could
+  open the wrong directory.
 - The bash/zsh `dm` and `dmf` in the README no longer fail with
   "parameter not set" when run with no arguments under `set -u`.
 - A path such as `~bob/x` was expanded into the current user's home

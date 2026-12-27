@@ -395,7 +395,7 @@ Event dispatch is a two-branch system based on `search_mode`:
 - `↓`/`j` — move selection down (wrapping)
 - `Enter` — confirm selection
 - `1`–`9` — jump to filtered position and immediately confirm
-- `/` — enter search mode
+- `/` — enter search mode with an empty query and the full list
 - `q`/`Esc` — quit without selection
 
 **Search mode** (`handle_events()` in `tui.rs`):

@@ -229,6 +229,7 @@ impl App {
             KeyCode::Char('/') => {
                 self.search_mode = true;
                 self.search_query.clear();
+                self.update_filter();
             }
             KeyCode::Char(c) if ('1'..='9').contains(&c) => {
                 self.select_by_number(c as usize - '0' as usize);
@@ -344,6 +345,23 @@ mod tests {
             KeyModifiers::CONTROL | KeyModifiers::ALT,
         );
         assert_eq!(app.search_query, "@");
+    }
+
+    #[test]
+    fn reopening_search_resets_the_filter() {
+        let mut app = App::new(make_bookmarks(&["A", "B"]));
+        press(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('b'), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(app.filtered_indices, vec![1]); // Enter keeps the filter
+
+        press(&mut app, KeyCode::Char('/'), KeyModifiers::NONE);
+        assert_eq!(app.filtered_indices, vec![0, 1]);
+
+        // Leaving the empty search must not bring the old filter back
+        press(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('1'), KeyModifiers::NONE);
+        assert_eq!(app.chosen, Some(config::expand_tilde("~/A")));
     }
 
     #[test]

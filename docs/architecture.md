@@ -555,8 +555,13 @@ still behind the `unstable-dynamic` feature
 | `config.rs` | 11 | Tilde expansion (5 cases, including bare `~` and untouched `~user`), config path resolution, default generation, malformed TOML, valid file loading, `read_config` on a missing file creates nothing, default generation never overwrites an existing file |
 | `complete.rs` | 7 | Description hint, path fallback (including blank after sanitizing), control-character sanitizing, reserved and `-` names skipped, duplicate names listed once, uncompletable names skipped |
 | `main.rs` | 9 | clap definition `debug_assert`, subcommand vs name parsing, hidden subcommand, name + subcommand rejected, subcommand names (all vs visible), edit distance, typo hints |
-| `tui.rs` | 5 | Search filter (substring, case-insensitive, empty query, no match), filtered navigation wrapping |
-| **Total** | **45** | |
+| `tui.rs` | 10 | Search filter (substring, case-insensitive, empty query, no match), filtered navigation wrapping, Ctrl-C and other Ctrl chords, `/` resetting the previous filter |
+| `tests/cli.rs` | 4 | Default config through a dangling symlink (created at the target; missing directory reported), no file left after a failed write, `dm`/`dmf` in bash, zsh and fish (options passed through, names captured) |
+| `tests/bench.rs` | 2 | `bench.sh --compare` with stubbed tools: baseline never overwritten, missing command is a breach |
+| **Total** | **56** | |
+
+`tests/cli.rs` runs the bash/zsh functions straight from `README.md`. Shells
+that aren't installed are skipped, as is `tests/bench.rs` without `jq`.
 
 Shell completion is verified manually in interactive zsh and fish (see
 `docs/dirmark-plan-2026-11-18.md`, Phase 15). Start-up latency is tracked with

@@ -27,6 +27,7 @@ dirmark/
 │   ├── dmf.fish     # Fish wrapper: select bookmark and open in Finder
 │   ├── _dirmark     # Zsh completion for dirmark, dm, dmf
 │   └── completions/ # Fish completions: dirmark.fish, dm.fish, dmf.fish
+├── tests/           # End-to-end: cli.rs (binary, wrappers), bench.rs (bench.sh)
 ├── bench/           # hyperfine benchmarks: bench.sh, fixtures/, results/
 ├── docs/            # Internal planning and architecture notes
 ├── .gitignore

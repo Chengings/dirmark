@@ -4,6 +4,8 @@ A lightweight CLI tool for managing a hand-curated list of directory bookmarks.
 
 ## Installation
 
+Building needs Rust 1.101 or later (`rustup update stable`).
+
 ```bash
 just install
 ```

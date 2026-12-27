@@ -27,6 +27,8 @@ Notable changes to dirmark. The format follows
 - A word that isn't a subcommand is now treated as a bookmark name. A
   mistyped subcommand such as `dirmark lst` reports the missing bookmark and
   suggests `list`.
+- Building needs Rust 1.101 or later. Release binaries no longer contain
+  absolute paths from the machine that built them (Cargo's `trim-paths`).
 - `dm` and `dmf` pass `edit`, `list`, `help` and any option, such as `-h`,
   `-hV` or `--version`, through to `dirmark` instead of treating the output
   as a path. `dmf` previously passed nothing through.

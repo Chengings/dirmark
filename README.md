@@ -116,7 +116,8 @@ dirmark checks for a config file in this order (first match wins):
 3. **`~/.config/dirmark/bookmarks.toml`** — XDG standard (default for new installs)
 
 On first run with no config file, dirmark creates a default at
-`~/.config/dirmark/bookmarks.toml`.
+`~/.config/dirmark/bookmarks.toml`. If the path is a symlink to a file that
+doesn't exist yet, the default is created at the link's target.
 
 ### Format
 

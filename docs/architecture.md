@@ -242,7 +242,10 @@ Source: `expand_tilde()` in `config.rs`, `confirm_selection()` in `tui.rs`
 When no config file exists, `generate_default_config()` creates one with two
 bookmarks: `Downloads` (`~/Downloads`) and `Temp` (resolved from `$TMPDIR` at
 generation time, falling back to `/tmp`). Parent directories are created
-automatically. A confirmation message is printed to stderr.
+automatically. If the config path is a dangling symlink, the file is created at
+its target, whose directory must already exist. If the write fails, the file is
+removed so the next run can try again. A confirmation message is printed to
+stderr.
 
 Source: `generate_default_config()` in `config.rs`
 

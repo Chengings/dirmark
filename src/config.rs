@@ -44,6 +44,21 @@ pub fn expand_tilde(path: &str) -> String {
     path.to_string()
 }
 
+/// Follow symlinks by hand, since `create_new` refuses to create a file
+/// through a dangling one. Any other path is returned unchanged.
+fn resolve_symlinks(path: &Path) -> PathBuf {
+    let mut target = path.to_path_buf();
+    // Bounded in case of a loop; opening the result then reports the error
+    for _ in 0..40 {
+        let Ok(next) = fs::read_link(&target) else {
+            break;
+        };
+        // `join` keeps an absolute `next` as is
+        target = target.parent().unwrap_or(Path::new("")).join(next);
+    }
+    target
+}
+
 pub fn generate_default_config(path: &Path) -> Result<Config, String> {
     let tmp_path = env::var("TMPDIR")
         .ok()
@@ -79,22 +94,35 @@ pub fn generate_default_config(path: &Path) -> Result<Config, String> {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
     }
 
+    // Only the link's own parent is created above: a missing directory at the
+    // far end may be a repo that isn't cloned yet
+    let target = resolve_symlinks(path);
+
     // create_new: if another process (an editor mid-save, a concurrent `dm`)
     // created the file since we looked, use theirs rather than truncate it
     let mut file = match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(path)
+        .open(&target)
     {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             return read_config(path)?
                 .ok_or_else(|| format!("{} vanished while being created", path.display()));
         }
-        Err(e) => return Err(format!("Failed to create config file: {e}")),
+        Err(e) => {
+            return Err(format!(
+                "Failed to create config file {}: {e}",
+                target.display()
+            ))
+        }
     };
-    file.write_all(content.as_bytes())
-        .map_err(|e| format!("Failed to write config file: {e}"))?;
+    if let Err(e) = file.write_all(content.as_bytes()) {
+        // An empty or partial file would stop the default from being created
+        // on the next run
+        let _ = fs::remove_file(&target);
+        return Err(format!("Failed to write config file: {e}"));
+    }
 
     eprintln!("Created default config at {}", path.display());
 

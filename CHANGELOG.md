@@ -43,6 +43,8 @@ Notable changes to dirmark. The format follows
 - Pressing `/` again after a search now shows the full list. The old filter
   used to stay in place behind an empty search box, so a number key could
   open the wrong directory.
+- A failed write of the default config, such as on a full disk, no longer
+  leaves an empty file that breaks every later run.
 - The bash/zsh `dm` and `dmf` in the README no longer fail with
   "parameter not set" when run with no arguments under `set -u`.
 - A path such as `~bob/x` was expanded into the current user's home

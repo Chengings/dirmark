@@ -497,8 +497,8 @@ directory. If zoxide shell integration is loaded, it invokes `__zoxide_cd` inste
 of the builtin `cd` so the visit is tracked in zoxide's frecency database.
 
 The `edit`, `list` and `help` subcommands, and any option (an argument starting
-with `-` other than a bare `--`), are passed through directly to `dirmark` without
-stdout capture, since they don't produce a path to navigate to.
+with `-` before any bare `--`, even after a name), are passed through directly to
+`dirmark` without stdout capture, since they don't produce a path to navigate to.
 
 ### dmf — Finder Integration
 

@@ -31,7 +31,7 @@ Notable changes to dirmark. The format follows
   absolute paths from the machine that built them (Cargo's `trim-paths`).
 - `dm` and `dmf` pass `edit`, `list`, `help` and any option, such as `-h`,
   `-hV` or `--version`, through to `dirmark` instead of treating the output
-  as a path. `dmf` previously passed nothing through.
+  as a path, even when the option follows a name. `dmf` previously passed nothing through.
 - Bookmarks named `edit`, `list`, `help` or `complete-names`, or starting
   with `-`, are reached with `--`, as in `dm -- list`.
 - New default config files include a commented `description` example.

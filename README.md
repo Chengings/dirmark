@@ -25,10 +25,16 @@ Add to your `.bashrc` or `.zshrc`:
 
 ```bash
 dm() {
+  local arg dir
   case "${1-}" in
-    edit|list|help|-[!-]*|--?*) dirmark "$@"; return ;;
+    edit|list|help) dirmark "$@"; return ;;
   esac
-  local dir
+  for arg in "$@"; do
+    case "$arg" in
+      --) break ;;
+      -?*) dirmark "$@"; return ;;
+    esac
+  done
   dir="$(dirmark "$@")" || return
   if command -v __zoxide_cd &>/dev/null; then
     __zoxide_cd "$dir"
@@ -38,10 +44,16 @@ dm() {
 }
 
 dmf() {
+  local arg dir
   case "${1-}" in
-    edit|list|help|-[!-]*|--?*) dirmark "$@"; return ;;
+    edit|list|help) dirmark "$@"; return ;;
   esac
-  local dir
+  for arg in "$@"; do
+    case "$arg" in
+      --) break ;;
+      -?*) dirmark "$@"; return ;;
+    esac
+  done
   dir="$(dirmark "$@")" || return
   if [ ! -d "$dir" ]; then
     echo "dmf: directory not found: $dir" >&2
@@ -51,9 +63,9 @@ dmf() {
 }
 ```
 
-`edit`, `list`, `help` and any option (`-h`, `-hV`, `--version`) go
-straight to `dirmark`. A bare `--` doesn't, so `dm -- list`
-still reaches a bookmark named `list`.
+`edit`, `list`, `help` and any option (`-h`, `-hV`, `--version`), even after a
+name, go straight to `dirmark`. Anything after a bare `--` is a name, so
+`dm -- list` still reaches a bookmark named `list`.
 
 Then reload: `source ~/.zshrc` (or `source ~/.bashrc`).
 

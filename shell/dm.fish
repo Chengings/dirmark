@@ -1,11 +1,19 @@
 function dm --description "Navigate to a dirmark bookmark"
-    switch $argv[1]
-        case --
-            # Captured below: `dm -- name` reaches names like `list` or `-x`
-        case edit list help '-*'
-            # Flags and non-path subcommands: nothing to capture
-            command dirmark $argv
-            return
+    # Non-path subcommands: nothing to capture
+    if contains -- "$argv[1]" edit list help
+        command dirmark $argv
+        return
+    end
+    # Nor with an option, even after a name (`dm name --help`). Anything after
+    # `--` is a name: `dm -- name` reaches names like `list` or `-x`
+    for arg in $argv
+        switch $arg
+            case --
+                break
+            case '-*'
+                command dirmark $argv
+                return
+        end
     end
     set -l dir (command dirmark $argv)
     or return

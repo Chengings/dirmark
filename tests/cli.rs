@@ -1,11 +1,12 @@
-//! End-to-end tests of the binary.
+//! End-to-end tests of the binary and the `dm`/`dmf` shell wrappers.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_dirmark");
+const REPO: &str = env!("CARGO_MANIFEST_DIR");
 
 /// A fresh, empty directory for one test, inside Cargo's target directory.
 fn scratch(name: &str) -> PathBuf {
@@ -81,4 +82,98 @@ fn failed_default_config_write_leaves_no_file() {
     let out = dirmark(&config, &["list"]);
     assert!(out.status.success(), "{out:?}");
     assert!(stdout(&out).contains("Downloads"), "{out:?}");
+}
+
+/// Each available shell with a script defining `dm` and `dmf`. The bash/zsh
+/// definitions come from the README, so what users paste is what's tested.
+fn shells() -> Vec<(&'static str, Vec<&'static str>, String)> {
+    let readme = fs::read_to_string(format!("{REPO}/README.md")).unwrap();
+    let start = readme.find("dm() {").expect("dm() in README");
+    let len = readme[start..].find("\n```").expect("end of code block");
+    let posix = format!("set -u\n{}\n", &readme[start..start + len]);
+    let fish = format!("source '{REPO}/shell/dm.fish'\nsource '{REPO}/shell/dmf.fish'\n");
+
+    [
+        ("bash", vec!["--norc", "-c"], posix.clone()),
+        ("zsh", vec!["-f", "-c"], posix),
+        ("fish", vec!["--no-config", "-c"], fish),
+    ]
+    .into_iter()
+    .filter(|(shell, ..)| {
+        let found = Command::new(shell).arg("--version").output().is_ok();
+        if !found {
+            eprintln!("{shell} not found; skipped");
+        }
+        found
+    })
+    .collect()
+}
+
+#[test]
+fn wrappers_capture_paths_only() {
+    let dir = scratch("wrappers").canonicalize().unwrap();
+    let target = dir.join("target dir");
+    let bin = dir.join("bin");
+    fs::create_dir(&target).unwrap();
+    fs::create_dir(&bin).unwrap();
+    symlink(BIN, bin.join("dirmark")).unwrap();
+    // Stands in for macOS `open`, so `dmf` doesn't launch Finder
+    let open = bin.join("open");
+    fs::write(&open, "#!/bin/sh\necho \"opened $1\"\n").unwrap();
+    fs::set_permissions(&open, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let config = dir.join("dirmark.toml");
+    let entry = |name: &str| format!("[[bookmarks]]\nname = \"{name}\"\npath = {target:?}\n");
+    fs::write(&config, entry("My Temp") + &entry("list") + &entry("-x")).unwrap();
+    let empty = dir.join("empty.toml");
+    fs::write(&empty, "bookmarks = []\n").unwrap();
+
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let version = format!("dirmark {}\n", env!("CARGO_PKG_VERSION"));
+    let here = format!("{}\n", dir.display());
+    let there = format!("{}\n", target.display());
+    let opened = format!("opened {there}");
+
+    for (shell, flags, functions) in shells() {
+        let run = |config: &Path, script: &str| {
+            Command::new(shell)
+                .args(&flags)
+                .arg(format!("{functions}{script}"))
+                .current_dir(&dir)
+                .env("DIRMARK_FILE", config)
+                .env("PATH", &path)
+                .output()
+                .unwrap()
+        };
+
+        // An option after the name is passed through, not captured
+        for wrapper in ["dm", "dmf"] {
+            for args in ["-V", "'My Temp' -V", "'My Temp' --version"] {
+                let out = run(&config, &format!("{wrapper} {args}; pwd"));
+                let want = format!("{version}{here}");
+                assert_eq!(stdout(&out), want, "{shell}: {wrapper} {args}: {out:?}");
+                assert!(out.stderr.is_empty(), "{shell}: {wrapper} {args}: {out:?}");
+            }
+            let out = run(&config, &format!("{wrapper} 'My Temp' --help"));
+            assert!(stdout(&out).contains("Usage:"), "{shell}: {out:?}");
+            assert!(out.stderr.is_empty(), "{shell}: {out:?}");
+
+            let out = run(&config, &format!("{wrapper} list"));
+            assert!(stdout(&out).starts_with("1. My Temp"), "{shell}: {out:?}");
+
+            // No arguments: reaches dirmark, and its failure is passed on
+            let out = run(&empty, wrapper);
+            assert_eq!(out.status.code(), Some(1), "{shell}: {out:?}");
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(err.starts_with("No bookmarks"), "{shell}: {err}");
+        }
+
+        // Names are captured, including those only reachable after `--`
+        for args in ["'My Temp'", "-- 'My Temp'", "-- list", "-- -x"] {
+            let out = run(&config, &format!("dm {args}; pwd"));
+            assert_eq!(stdout(&out), there, "{shell}: dm {args}: {out:?}");
+            let out = run(&config, &format!("dmf {args}"));
+            assert_eq!(stdout(&out), opened, "{shell}: dmf {args}: {out:?}");
+        }
+    }
 }

@@ -58,9 +58,11 @@ Priority (highest to lowest):
 - `dm <name>` / `dmf <name>` — `dirmark <name>` prints the path directly,
   skipping the TUI (exact match, or case-insensitive if unambiguous)
 - `dm edit` / `dm list` / `dm help` and any argument starting with `-` (`-h`,
-  `-hV`, `--version`) — passed through directly to `dirmark` (no stdout
-  capture); `dmf` does the same. Except a bare `--`: `dm -- <name>` must still
-  capture, as it's how names like `list` are reached
+  `-hV`, `--version`), even after a name — passed through directly to
+  `dirmark` (no stdout capture); `dmf` does the same. Except from a bare `--`
+  on: `dm -- <name>` must still capture, as it's how names like `list` are
+  reached
+- The bash/zsh versions live in README.md; `tests/cli.rs` runs them from there
 - `dmf` — selects bookmark via TUI and opens in macOS Finder
 
 ## Shell Completion
